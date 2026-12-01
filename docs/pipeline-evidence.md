@@ -13,7 +13,7 @@ These checks ran against the supplied booking app locally, using port 3001 becau
 ## GitHub repository and pipeline
 
 - Repository: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline
-- Workflow run on `main`: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline/actions/runs/46650624811 (success; all five gates, `quality-gate`, and Pages publish completed).
+- Final workflow run on `main` after the fix: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline/actions/runs/46655032325 (success; all five gates, `quality-gate`, and Pages publish completed).
 - Published Playwright UI report: https://engahmedmohameda.github.io/mergeguard-booking-pipeline/
 - Branch protection for `main` requires a pull request, `quality-gate`, an up-to-date branch, and disallows bypassing. Approvals are off for this single-maintainer demonstration.
 - Branch rule screenshot: `docs/images/branch-protection-main.jpg`.
@@ -38,4 +38,7 @@ These checks ran against the supplied booking app locally, using port 3001 becau
 
 ## Fix and rerun
 
-The follow-up commit restores the required p(95) limit to `500 ms`. Links to the green pull-request run and the successful `main` run are recorded after those runs complete. Keep PR #1 and its run history available for review.
+- Fix commit: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline/commit/dab21e004e8f159f41aacd533f30151ea83d3bd8 (restores p(95) `<500 ms`).
+- Green pull-request run: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline/actions/runs/46654681706 (all five gates and `quality-gate` passed).
+- Green run on `main` after merge: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline/actions/runs/46655032325 (all five gates, `quality-gate`, and `publish-report` passed).
+- The `quality-gate` log on the red run printed every result and failed only because `perf-smoke` failed; the green rerun restored the 500 ms threshold. PR #1 and its red/green run history remain available.
