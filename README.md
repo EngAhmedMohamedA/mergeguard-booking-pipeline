@@ -50,10 +50,11 @@ Create a public repository for this project. Enable Actions with read access to 
 ## Evidence
 
 - Repository: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline
-- Planted failure PR and red workflow run: see `docs/pipeline-evidence.md`.
+- Planted-failure PR #1, its blocked merge, and the green rerun: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline/pull/1.
+- Red run: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline/actions/runs/46652993485. Green run on `main`: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline/actions/runs/46655032325.
 - Screenshots of the blocked merge and the `main` branch rule: `docs/images/merge-blocked.jpg` and `docs/images/branch-protection-main.jpg`.
 - Published Playwright report: https://engahmedmohameda.github.io/mergeguard-booking-pipeline/
-- The green pull-request rerun and final green run on `main` will be linked in `docs/pipeline-evidence.md` after completion.
+- Final evidence, including the five-question failure diagnosis, is in `docs/pipeline-evidence.md`.
 
 ## Local verification
 
