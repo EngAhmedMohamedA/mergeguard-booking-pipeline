@@ -47,17 +47,17 @@ Both commands target only the local booking app. Keep generated reports out of v
 
 Create a public repository for this project. Enable Actions with read access to contents and packages, and set Pages to use GitHub Actions. Add a branch protection rule for `main` that requires a pull request, the `quality-gate` status check, an up-to-date branch, and disallows bypassing. Required approvals are off for an individual project; a team should require review.
 
-## Evidence to complete after the repository runs
+## Evidence
 
-- Repository: add the real repository URL here.
-- Planted-failure pull request and blocked merge screenshot: record in `docs/pipeline-evidence.md`.
-- Green rerun and successful run on `main`: record their real links in `docs/pipeline-evidence.md`.
-- Branch protection screenshot: save as `docs/images/branch-protection-main.png`.
-- Blocked merge screenshot: save as `docs/images/merge-blocked.png`.
-- Published Playwright report: add the real Pages URL here.
+- Repository: https://github.com/EngAhmedMohamedA/mergeguard-booking-pipeline
+- Planted failure PR and red workflow run: see `docs/pipeline-evidence.md`.
+- Screenshots of the blocked merge and the `main` branch rule: `docs/images/merge-blocked.jpg` and `docs/images/branch-protection-main.jpg`.
+- Published Playwright report: https://engahmedmohameda.github.io/mergeguard-booking-pipeline/
+- The green pull-request rerun and final green run on `main` will be linked in `docs/pipeline-evidence.md` after completion.
 
 ## Local verification
 
 On 2026-12-01, the supplied project was checked locally. Results are recorded in `docs/pipeline-evidence.md` and `zap-triage.md`. These local results do not replace the required GitHub Actions runs or screenshots.
 
 Do not describe a run as successful until its GitHub log confirms it. Do not add secrets, `.env` files, credentials, or downloaded reports to this repository.
+
