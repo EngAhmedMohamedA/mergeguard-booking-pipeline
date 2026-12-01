@@ -1,0 +1,9 @@
+node_modules/
+playwright-report/
+test-results/
+.env
+zap-report.html
+zap-report.json
+zap.yaml
+perf-output.txt
+npm-audit-output.txt

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AMIT Booking</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 560px; margin: 2rem auto; padding: 0 1rem; }
+    ul { list-style: none; padding: 0; }
+    #slots li { display: inline-block; margin: 0 0.5rem 0.5rem 0; }
+    #slots button.chosen { outline: 3px solid #0b5fff; }
+    input { padding: 0.4rem; margin: 0 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>AMIT Booking</h1>
+  <p>Pick a free time slot, type your name and press Book.</p>
+  <ul id="slots" data-testid="slots"></ul>
+  <p>
+    <label for="name">Your name</label>
+    <input id="name" type="text" maxlength="60" autocomplete="off">
+    <button id="book" type="button" disabled>Book</button>
+  </p>
+  <p id="message" role="status" data-testid="message"></p>
+  <h2>Bookings</h2>
+  <ul id="bookings" data-testid="bookings"></ul>
+  <script src="/app.js"></script>
+</body>
+</html>

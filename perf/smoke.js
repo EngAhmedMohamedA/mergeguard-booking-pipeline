@@ -1,0 +1,30 @@
+import http from 'k6/http';
+import { check, sleep } from 'k6';
+
+export const options = {
+  vus: 2,
+  duration: '30s',
+  thresholds: {
+    http_req_failed: ['rate<0.01'],
+    http_req_duration: ['p(95)<500'],
+    checks: ['rate>0.99'],
+  },
+};
+
+// The target is passed on the command line: -e BASE_URL=...
+const BASE_URL = __ENV.BASE_URL;
+
+export default function () {
+  const res = http.get(`${BASE_URL}/api/slots`);
+  check(res, {
+    'status is 200': (r) => r.status === 200,
+    'body is a JSON array of slots': (r) => {
+      try {
+        return Array.isArray(r.json());
+      } catch (e) {
+        return false;
+      }
+    },
+  });
+  sleep(1);
+}

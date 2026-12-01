@@ -1,0 +1,332 @@
+name: Continuous Testing
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: the token can only read the repository.
+# A job that needs more asks for it at job level.
+permissions:
+  contents: read
+
+jobs:
+  api-tests:
+    name: api-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run the API tests
+        run: npx playwright test --project=api
+        env:
+          DEMO_TOKEN: ${{ secrets.DEMO_TOKEN }}
+
+      - name: Upload the Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-api
+          path: playwright-report/
+          retention-days: 14
+
+  ui-tests:
+    name: ui-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browser for the UI tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the UI smoke tests
+        run: npx playwright test --project=ui
+        env:
+          DEMO_TOKEN: ${{ secrets.DEMO_TOKEN }}
+
+      - name: Upload the UI Playwright report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-ui
+          path: playwright-report/
+          retention-days: 14
+
+  perf-smoke:
+    name: perf-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start the booking app in the background
+        shell: bash
+        run: npm run start &
+
+      - name: Wait until the app answers
+        shell: bash
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/slots > /dev/null; then
+              echo "The app is ready on attempt $i."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The app did not answer on http://localhost:3000/api/slots within 60 seconds."
+          exit 1
+
+      - name: Run the k6 smoke test
+        shell: bash
+        run: |
+          set -o pipefail
+          docker run --rm -i --network host -e BASE_URL=http://localhost:3000 grafana/k6 run - < perf/smoke.js | tee perf-output.txt
+
+      - name: Upload the k6 output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-smoke-output
+          path: perf-output.txt
+          retention-days: 14
+
+  dependency-audit:
+    name: dependency-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # devDependencies stay in the audit: Playwright and the test tools run on this runner.
+      # shell: bash adds pipefail, so tee cannot hide the npm audit exit code.
+      - name: Audit dependencies (fail on high or critical)
+        shell: bash
+        run: npm audit --audit-level=high | tee npm-audit-output.txt
+
+      - name: Upload the npm audit output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-output
+          path: npm-audit-output.txt
+          retention-days: 14
+
+  security-zap:
+    name: security-zap
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start the booking app in the background
+        shell: bash
+        run: npm run start &
+
+      - name: Wait until the app answers
+        shell: bash
+        run: |
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/slots > /dev/null; then
+              echo "The app is ready on attempt $i."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "The app did not answer on http://localhost:3000/api/slots within 60 seconds."
+          exit 1
+
+      # The ZAP container runs as its own user, not as the runner user.
+      # Without write access to the workspace, ZAP cannot save its reports (exit code 3).
+      - name: Let the ZAP container write its reports
+        run: chmod a+w .
+
+      - name: Run the ZAP baseline scan (passive)
+        shell: bash
+        run: |
+          set +e
+          docker run --rm --add-host=host.docker.internal:host-gateway \
+            -v ${{ github.workspace }}:/zap/wrk:rw \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://host.docker.internal:3000 \
+            -c baseline.conf -r zap-report.html -J zap-report.json
+          zap_exit=$?
+          set -e
+          echo "ZAP exit code: $zap_exit"
+
+          # Decision on the ZAP exit code (written here, not left to the step):
+          # 0 = no WARN and no FAIL alerts -> pass.
+          # 2 = WARN alerts only -> pass. Each warning is triaged in zap-triage.md and tracked as a defect,
+          #     so known warnings do not block every pull request.
+          # 1 = a rule we set to FAIL in baseline.conf triggered -> fail. It is a regression.
+          # 3 = scan error (target not reachable, config not read or reports not written) -> fail.
+          #     A scan that did not run is never a pass.
+          # Any other code is unexpected -> fail.
+          case "$zap_exit" in
+            0|2)
+              echo "Decision: PASS (exit code $zap_exit)"
+              ;;
+            1)
+              echo "Decision: FAIL - a rule set to FAIL in baseline.conf triggered (exit code 1)"
+              exit 1
+              ;;
+            3)
+              echo "Decision: FAIL - ZAP could not complete the scan (exit code 3). Check the readiness wait, the --add-host option and the writable workspace."
+              exit 1
+              ;;
+            *)
+              echo "Decision: FAIL - unexpected ZAP exit code $zap_exit"
+              exit 1
+              ;;
+          esac
+
+      - name: Upload the ZAP reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-reports
+          path: |
+            zap-report.html
+            zap-report.json
+          retention-days: 14
+
+  # One required check for the whole pipeline: it reads the five results and decides.
+  quality-gate:
+    name: quality-gate
+    runs-on: ubuntu-latest
+    needs:
+      - api-tests
+      - ui-tests
+      - perf-smoke
+      - security-zap
+      - dependency-audit
+    # Run whatever the results are, so the gate is never skipped.
+    # A skipped required check does not block the merge.
+    if: always()
+    # This job only reads the five results: no checkout, no Node.js, no npm ci.
+    timeout-minutes: 2
+    steps:
+      - name: Print the result of every test job
+        run: |
+          echo "api-tests:        ${{ needs.api-tests.result }}"
+          echo "ui-tests:         ${{ needs.ui-tests.result }}"
+          echo "perf-smoke:       ${{ needs.perf-smoke.result }}"
+          echo "security-zap:     ${{ needs.security-zap.result }}"
+          echo "dependency-audit: ${{ needs.dependency-audit.result }}"
+
+      # Anything but success fails: failure, cancelled and skipped all block the merge.
+      - name: Fail unless every result is success
+        shell: bash
+        run: |
+          failed=0
+          check() {
+            if [ "$2" != "success" ]; then
+              echo "FAIL: $1 finished with result '$2', not success."
+              failed=1
+            fi
+          }
+
+          check api-tests "${{ needs.api-tests.result }}"
+          check ui-tests "${{ needs.ui-tests.result }}"
+          check perf-smoke "${{ needs.perf-smoke.result }}"
+          check security-zap "${{ needs.security-zap.result }}"
+          check dependency-audit "${{ needs.dependency-audit.result }}"
+          if [ "$failed" -ne 0 ]; then
+            echo "Quality gate FAILED: the merge is blocked."
+            exit 1
+          fi
+          echo "Quality gate PASSED: all five results are success."
+
+  # Publishes only the UI Playwright report to GitHub Pages, from main only.
+  publish-report:
+    name: publish-report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs:
+      - api-tests
+      - ui-tests
+      - perf-smoke
+      - security-zap
+      - dependency-audit
+    # Only on a push to main: a pull request never publishes anything.
+    # No always() here: if any of the five jobs did not succeed, nothing is published.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Only this job may deploy to Pages. The workflow level stays contents: read.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # No checkout: this job only needs the report that ui-tests uploaded in this run.
+      - name: Download the UI Playwright report
+        uses: actions/download-artifact@v4
+        with:
+          name: playwright-report-ui
+          path: playwright-report
+
+      - name: Set up GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload only the Playwright report as the Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: playwright-report
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
